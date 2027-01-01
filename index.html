@@ -928,4 +928,67 @@ render();start();
   const a=document.activeElement;if(!(t>mine+2000)||new URLSearchParams(location.search).get('v')===String(t)||(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)))return;location.replace(location.pathname+'?v='+t+location.hash)}catch(e){}}
  check();document.addEventListener('visibilitychange',check)})();
 </script>
+<script>
+/* ===== Ergebnis melden: Partielink -> Ergebnis speichern -> Discord ===== */
+(function(){
+const FN='quick-task'; // Name der Edge Function in Supabase
+const HALF=v=>v==='d'?['½','½']:v==='w'?['1','0']:['0','1'];
+const nm=n=>nickOf(n)||n;
+const same=(player,name)=>{const p=findP(name);if(p)return p.n===player;return [player,nickOf(player)].some(x=>x&&x.toLowerCase()===name.toLowerCase())||Object.entries(ALL.alias||{}).some(([a,b])=>a.toLowerCase()===name.toLowerCase()&&b===player)};
+function slot(s){const d=s.dataset;
+ if(d.q!==undefined){const q=S.weeks[wk][+d.q],h=d.f==='h';return{w:h?q.a:q.b,b:h?q.b:q.a,key:'l:'+wk+':'+d.q+':'+d.f,round:'Spieltag '+(wk+1)}}
+ if(d.a==='pres'){const p=POe(),pl=koPlan();for(const[ti,ms]of buildKO(pl.seeds,pl.slot,pl.pre,p.p3,pl.lb)){const x=ms.find(y=>y.id==d.id);if(!x)continue;const m=p.m[x.id]||{},first=m.f?x.b:x.a,second=m.f?x.a:x.b,r=d.f==='r';
+   return{w:r?second:first,b:r?first:second,key:'p:'+x.id+':'+d.f,round:ti+(d.f==='e'?' (Entscheidungsspiel)':''),ko:true,e:d.f==='e'?x:null}}}
+ if(d.a==='cupres'){const c=S.cup,{rounds,titles}=cupBracket(c);for(let r=0;r<rounds.length;r++){const M=rounds[r].find(y=>y.id==d.id);if(!M)continue;const[x,y,white]=BOARDS[+d.k],A=c.teams[M.a][x],B=c.teams[M.b][y];
+   return{w:white?A:B,b:white?B:A,key:'c:'+M.id+':'+d.k,round:titles[r],ko:true,cup:white?{w:'a',b:'b',d:'d'}:{w:'b',b:'a',d:'d'}}}}
+}
+async function game(url){
+ let m=url.match(/^https:\/\/(?:www\.)?lichess\.org\/([A-Za-z0-9]{8})/);
+ if(m){const r=await fetch('https://lichess.org/game/export/'+m[1],{headers:{Accept:'application/x-chess-pgn'}});if(!r.ok)throw Error('Lichess-Partie nicht gefunden.');const x=parsePGN(await r.text())[0];if(!x)throw Error('PGN nicht lesbar.');return{...x,site:'Lichess'}}
+ m=url.match(/^https:\/\/(?:www\.)?chess\.com\/(?:analysis\/)?(?:game\/)?(live|daily)\/(?:game\/)?(\d+)/)||url.match(/^https:\/\/(?:www\.)?chess\.com\/()game\/(\d+)/);
+ if(!m)throw Error('Bitte einen Link zu einer Partie von chess.com oder lichess.org einfügen.');
+ const r=await fetch(SB_URL+'/functions/v1/'+FN+'?id='+m[2]+(m[1]?'&type='+m[1]:''),{headers:{apikey:SB_KEY}}),j=await r.json().catch(()=>({}));
+ if(!r.ok)throw Error('Chess.com: '+(j.error||j.message||r.status));
+ return{w:j.white,b:j.black,res:j.result==='1-0'?'w':j.result==='0-1'?'b':j.result==='1/2-1/2'?'d':'',g:j.pgn||'',site:'Chess.com'}}
+async function report(sel,url,video,btn){
+ if(video&&!/^https:\/\/\S+$/.test(video))return alert('Der Videolink muss mit https:// beginnen.');
+ btn.disabled=true;btn.textContent='Prüft …';
+ try{
+  const s=slot(sel),season=S.season,x=await game(url);
+  if(!x.res)throw Error('Die Partie hat noch kein Ergebnis.');
+  let flip=false;
+  if(s.e&&same(s.w,x.b)&&same(s.b,x.w))flip=true;
+  else if(!(same(s.w,x.w)&&same(s.b,x.b))&&!confirm('Namen passen nicht.\nPartie: '+x.w+' (Weiß) – '+x.b+' (Schwarz)\nPaarung: '+s.w+' (Weiß) – '+s.b+' (Schwarz)\nTrotzdem übernehmen?'))return;
+  const white=flip?s.b:s.w,black=flip?s.w:s.b,value=s.cup?s.cup[x.res]:s.e?(x.res==='d'?'d':(x.res==='w'?white:black)===s.e.a?'a':'b'):x.res;
+  if(!sel.isConnected||S.season!==season)throw Error('Ansicht wurde gewechselt, bitte erneut melden.');
+  if(sel.value&&sel.value!==value&&!confirm('Es ist schon ein anderes Ergebnis eingetragen. Überschreiben?'))return;
+  (S.pgn=S.pgn||{})[s.key]={u:url,g:x.g,v:video};
+  sel.value=value;
+  if(sel.value!==value)throw Error('Ergebnis konnte nicht gesetzt werden.');
+  sel.dispatchEvent(new Event('change',{bubbles:true}));
+  save();await queue;
+  if(!token||last!==snap()||((S.pgn||{})[s.key]||{}).u!==url)throw Error('Nicht gespeichert. Es wurde nichts an Discord gesendet.');
+  const p=s.ko?HALF(x.res):(x.res==='d'?[PT().d,PT().d]:x.res==='w'?[PT().w,PT().l]:[PT().l,PT().w]);
+  const text=['Saison / Woche: '+season+' / '+s.round,'Plattform: '+x.site,nm(white)+' vs. '+nm(black)+' -> '+p[0]+' : '+p[1],'Link zur Partie: '+url].concat(video?['Video zur Partie: '+video]:[]).join('\n');
+  try{await sb('/rest/v1/rpc/discord_melden',{method:'POST',body:JSON.stringify({nachricht:text})});status('✓ Gespeichert und an Discord gemeldet')}
+  catch(e){alert('Gespeichert, aber Discord-Meldung fehlgeschlagen: '+e.message)}
+ }catch(e){alert(e.message)}
+ finally{btn.disabled=false;btn.textContent='Melden'}
+}
+function add(){
+ if(!ok)return;
+ document.querySelectorAll('#v select[data-q],#v select[data-a="pres"],#v select[data-a="cupres"]').forEach(s=>{
+  if(s.dataset.meld)return;s.dataset.meld=1;
+  const box=document.createElement('div');box.className='row';box.style.cssText='margin:4px 0 10px;flex-wrap:wrap;gap:6px';
+  const inp=t=>{const i=document.createElement('input');i.type='url';i.placeholder=t;i.style.cssText='flex:1;min-width:150px';box.appendChild(i);return i};
+  const u=inp('Partielink (Chess.com / Lichess)'),v=inp('Videolink (optional)'),b=document.createElement('button');
+  b.type='button';b.textContent='Melden';b.onclick=()=>u.value.trim()?report(s,u.value.trim(),v.value.trim(),b):alert('Bitte den Partielink einfügen.');box.appendChild(b);
+  const tr=s.closest('tr');
+  if(tr){const r=document.createElement('tr'),td=document.createElement('td');td.colSpan=tr.children.length;td.appendChild(box);r.appendChild(td);tr.after(r)}
+  else(s.closest('.g')||s.closest('.row')||s.parentElement).after(box);
+ });
+}
+new MutationObserver(add).observe(document.getElementById('v'),{childList:true,subtree:true});add();
+})();
+</script>
 </body></html>
