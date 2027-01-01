@@ -968,8 +968,8 @@ async function report(sel,url,video,btn){
   sel.dispatchEvent(new Event('change',{bubbles:true}));
   save();await queue;
   if(!token||last!==snap()||((S.pgn||{})[s.key]||{}).u!==url)throw Error('Nicht gespeichert. Es wurde nichts an Discord gesendet.');
-  const p=s.ko?HALF(x.res):(x.res==='d'?[PT().d,PT().d]:x.res==='w'?[PT().w,PT().l]:[PT().l,PT().w]);
-  const text=['Saison / Woche: '+season+' / '+s.round,'Plattform: '+x.site,nm(white)+' vs. '+nm(black)+' -> '+p[0]+' : '+p[1],'Link zur Partie: '+url].concat(video?['Video zur Partie: '+video]:[]).join('\n');
+  const p=s.cup?HALF(x.res):(x.res==='d'?[PT().d,PT().d]:x.res==='w'?[PT().w,PT().l]:[PT().l,PT().w]);
+  const text=['♟️ **'+season+' · '+s.round+'**','','**'+nm(white)+'  '+p[0]+' : '+p[1]+'  '+nm(black)+'**','','Plattform: '+x.site,'Partie: '+url.split('?')[0]].concat(video?['Video: '+video]:[]).join('\n').replace(/_/g,(c,o,t)=>/https:\/\/\S*$/.test(t.slice(0,o))?c:'\\_');
   try{await sb('/rest/v1/rpc/discord_melden',{method:'POST',body:JSON.stringify({nachricht:text})});status('✓ Gespeichert und an Discord gemeldet')}
   catch(e){alert('Gespeichert, aber Discord-Meldung fehlgeschlagen: '+e.message)}
  }catch(e){alert(e.message)}
