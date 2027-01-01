@@ -931,7 +931,7 @@ render();start();
 <script>
 /* ===== Ergebnis melden: Partielink -> Ergebnis speichern -> Discord ===== */
 (function(){
-const FN='quick-task'; // Name der Edge Function in Supabase
+const FN='hyper-service'; // Name der Edge Function in Supabase
 const HALF=v=>v==='d'?['½','½']:v==='w'?['1','0']:['0','1'];
 const nm=n=>nickOf(n)||n;
 const same=(player,name)=>{const p=findP(name);if(p)return p.n===player;return [player,nickOf(player)].some(x=>x&&x.toLowerCase()===name.toLowerCase())||Object.entries(ALL.alias||{}).some(([a,b])=>a.toLowerCase()===name.toLowerCase()&&b===player)};
